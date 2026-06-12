@@ -1,0 +1,21 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    environment:
+      - BACKEND_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://0.0.0.0:5173
+      - GENRE_MODEL_PATH=/app/data/models/genre_classifier.joblib
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./data:/app/data
+
+  frontend:
+    build:
+      context: ./frontend
+    environment:
+      - VITE_API_BASE_URL=http://localhost:8001
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend

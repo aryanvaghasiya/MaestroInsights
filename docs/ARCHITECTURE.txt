@@ -1,0 +1,395 @@
+
+╔════════════════════════════════════════════════════════════════════════════╗
+║                      MAESTROINSIGHTS ARCHITECTURE                          ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 🏗️  DATA FLOW
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+User Browser                  Backend (FastAPI)           Machine Learning
+───────────────────────────────────────────────────────────────────────────
+
+1. Upload MIDI
+   │
+   └──> POST /api/analyze
+        │
+        ├──> midi_parser.py
+        │    ├─ Parse MIDI bytes
+        │    └─ Extract raw notes
+        │
+        ├──> features.py
+        │    ├─ Tempo estimation
+        │    ├─ Pitch statistics
+        │    ├─ Note density
+        │    ├─ Key detection
+        │    ├─ Chord extraction
+        │    └─ 10+ more metrics
+        │
+        ├──> genre.py
+        │    ├─ Load model from joblib
+        │    ├─ Extract feature vector
+        │    └─ Predict genre + confidence
+        │
+        ├──> insights.py
+        │    ├─ Generate observations
+        │    ├─ Extract limitations
+        │    └─ Build analysis text
+        │
+        └──> Response JSON
+             │
+             └──> React Dashboard
+                  ├─ Piano roll
+                  ├─ Playback controls
+                  ├─ Stats panel
+                  ├─ Chord timeline
+                  └─ Analysis text
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 📁 BACKEND STRUCTURE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+backend/
+├── app/
+│   ├── main.py
+│   │   ├─ FastAPI app setup
+│   │   ├─ CORS middleware
+│   │   └─ Endpoints: /health, /api/analyze
+│   │
+│   └── services/
+│       ├─ midi_parser.py (233 lines)
+│       │  ├─ parse_midi(bytes) → notes
+│       │  └─ Handles corrupt files
+│       │
+│       ├─ features.py
+│       │  ├─ extract_features(notes) → dict
+│       │  └─ Returns 10+ metrics
+│       │
+│       ├─ genre.py
+│       │  ├─ predict_genre(features) → label, confidence
+│       │  └─ Loads joblib model
+│       │
+│       ├─ insights.py (76 lines)
+│       │  ├─ build_rule_based_report(features, genre)
+│       │  └─ Generates observations & limitations
+│       │
+│       └─ genre_taxonomy.py
+│          ├─ BROAD_GENRES (11 categories)
+│          ├─ KEYWORD_RULES (mapping raw → broad)
+│          └─ map_raw_genre(raw) → broad
+│
+├── scripts/
+│   ├─ prepare_midiexplorer_labels.py
+│   │  └─ Extract labels from genre.tsv
+│   │
+│   ├─ build_training_manifest.py
+│   │  └─ Match MIDI files to labels
+│   │
+│   ├─ extract_training_features.py
+│   │  └─ Extract features from MIDI files
+│   │
+│   └─ train_genre_model.py
+│      └─ Train RandomForest classifier
+│
+├── tests/
+│   ├─ test_midi_parser.py
+│   ├─ test_model_features.py
+│   ├─ test_genre_taxonomy.py
+│   └─ test_training_manifest.py
+│
+└── requirements.txt
+   ├─ fastapi, uvicorn
+   ├─ scikit-learn, joblib
+   ├─ pretty_midi
+   └─ pydantic
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 🎨 FRONTEND STRUCTURE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+frontend/
+├── src/
+│   ├── main.tsx (430 lines)
+│   │   ├─ App component
+│   │   │  ├─ State: analysis, loading, error, currentTime, playing
+│   │   │  ├─ Functions: upload, togglePlayback, seek
+│   │   │  └─ Renders: topbar, workspace, lower-grid
+│   │   │
+│   │   ├─ UploadControl
+│   │   │  ├─ Drag & drop zone
+│   │   │  └─ File input + button
+│   │   │
+│   │   ├─ Transport
+│   │   │  ├─ Play/pause button
+│   │   │  ├─ Time slider
+│   │   │  └─ Time display
+│   │   │
+│   │   ├─ PianoRoll
+│   │   │  ├─ Canvas rendering
+│   │   │  ├─ Colored notes by channel
+│   │   │  ├─ Playhead indicator
+│   │   │  └─ Time grid lines
+│   │   │
+│   │   ├─ SegmentStrip
+│   │   │  ├─ Button per segment
+│   │   │  ├─ Label (intro/verse/chorus)
+│   │   │  ├─ Time start display
+│   │   │  └─ Click to seek
+│   │   │
+│   │   ├─ StatsPanel
+│   │   │  ├─ Genre prediction
+│   │   │  ├─ Tempo, duration
+│   │   │  ├─ Note count, density
+│   │   │  ├─ Pitch range
+│   │   │  ├─ Velocity stats
+│   │   │  ├─ Polyphony estimate
+│   │   │  ├─ Key estimate
+│   │   │  └─ Pitch-class perplexity
+│   │   │
+│   │   ├─ InsightPanel
+│   │   │  ├─ Analysis summary
+│   │   │  ├─ Observations list
+│   │   │  └─ Limitations list
+│   │   │
+│   │   ├─ ChannelTable
+│   │   │  ├─ Channel number
+│   │   │  ├─ Program/drum indicator
+│   │   │  ├─ Note count
+│   │   │  ├─ Pitch range
+│   │   │  ├─ Velocity mean
+│   │   │  └─ Spread duration
+│   │   │
+│   │   └─ ChordPanel
+│   │      ├─ Chord list (first 80)
+│   │      ├─ Time + chord name
+│   │      └─ Shows recognized chords
+│   │
+│   ├── styles.css
+│   │   ├─ Layout grid
+│   │   ├─ Color scheme
+│   │   ├─ Responsive design
+│   │   └─ Dark theme
+│   │
+│   └── main.tsx types
+│       ├─ MidiNote
+│       ├─ AnalysisResponse
+│       └─ Full API shape
+│
+├── vite.config.ts
+├── package.json
+└── tsconfig.json
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 📊 DATA ARTIFACTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+data/
+├── derived/                 (Training pipeline outputs)
+│   ├─ genre_labels.csv              (1 MB)
+│   │  └─ Song → broad genre mapping
+│   │
+│   ├─ training_manifest.csv         (2.8 MB)
+│   │  └─ MIDI path → label matching
+│   │
+│   ├─ training_features_quick.csv   (360 KB)
+│   │  └─ Feature vectors (1,200 files)
+│   │
+│   └─ feature_failures_quick.csv    (4 KB)
+│      └─ Parse errors log
+│
+└── models/
+   └─ genre_classifier.joblib        (14 MB) ✅ ACTIVE
+      └─ RandomForest model
+         ├─ Input: feature vector
+         ├─ Output: genre + confidence
+         └─ 11 genre classes
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 🔄 TRAINING PIPELINE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Input Data:
+  /home/aryan/Downloads/clean_midi       (821 MB, ~13k files)
+  /home/aryan/Downloads/midiexplorer     (genre.tsv)
+
+Pipeline:
+
+Step 1: Labels
+  midiexplorer/genre.tsv
+    ├─ Parse Artist/Title → raw genre
+    └─ Output: genre_labels.csv
+
+Step 2: Manifest
+  Match labels to MIDI files
+    ├─ Clean_midi contains Artist/Title structure
+    ├─ Map to genre labels
+    └─ Output: training_manifest.csv
+
+Step 3: Features (QUICK)
+  Extract from 1,200 files (120 per genre)
+    ├─ Parse each MIDI
+    ├─ Extract 10+ features
+    ├─ Skip failures
+    └─ Output: training_features_quick.csv
+
+Step 4: Train
+  RandomForest classifier
+    ├─ Input: feature vectors
+    ├─ Train/test split
+    ├─ Fit model
+    └─ Output: genre_classifier.joblib
+
+Rerun with Full Data:
+  Remove --limit-per-class from Step 3
+  └─ Re-trains on all ~13k files
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 🌐 API CONTRACT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Endpoints:
+
+  GET /health
+    Response: { "status": "ok" }
+    Purpose: Service health check
+
+  POST /api/analyze (multipart/form-data)
+    Input:
+      file: binary MIDI file (.mid or .midi)
+    
+    Response: {
+      "request_id": "uuid",
+      "filename": "song.mid",
+      "file_size_bytes": 50000,
+      
+      "features": {
+        "duration_seconds": 180,
+        "tempo_bpm": 120,
+        "note_count": 500,
+        "note_density_per_second": 2.8,
+        "pitch_mean": 60,
+        "pitch_std": 12,
+        "pitch_range": 48,
+        "velocity_mean": 85,
+        "velocity_std": 20,
+        "instrument_count": 5,
+        "polyphony_estimate": 3,
+        "estimated_key": {
+          "name": "C major",
+          "confidence": 0.75
+        },
+        "pitch_class_histogram": [12, 8, 5, ...],
+        "pitch_class_entropy": 3.2,
+        "pitch_class_perplexity": 10.5
+      },
+      
+      "notes": [
+        {
+          "channel": 0,
+          "program": 0,
+          "pitch": 60,
+          "velocity": 100,
+          "start": 0.0,
+          "end": 0.5
+        },
+        ...
+      ],
+      
+      "channels": [
+        {
+          "channel": 0,
+          "program": 0,
+          "is_drum": false,
+          "note_count": 100,
+          "pitch_mean": 60,
+          "pitch_range": 48,
+          "velocity_mean": 85,
+          "active_spread": 180
+        },
+        ...
+      ],
+      
+      "chords": [
+        {
+          "beat": 0,
+          "time": 0.0,
+          "chord": "C maj"
+        },
+        ...
+      ],
+      
+      "segments": [
+        {
+          "start": 0,
+          "end": 30,
+          "label": "intro",
+          "note_density": 2.1
+        },
+        ...
+      ],
+      
+      "genre_prediction": {
+        "label": "pop",
+        "confidence": 0.82
+      },
+      
+      "analysis": {
+        "title": "Analysis of song.mid",
+        "summary": "Upbeat pop track...",
+        "observations": [
+          "Steady tempo at 120 BPM",
+          "High note density...",
+          "Estimated key of C major..."
+        ],
+        "limitations": [
+          "Genre prediction confidence: 0.82",
+          "Key estimation uses pitch-class histogram only"
+        ]
+      },
+      
+      "timings_ms": {
+        "parse": 45,
+        "features": 120,
+        "genre": 8,
+        "insights": 32,
+        "total": 205
+      }
+    }
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 🚀 DEPLOYMENT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Docker Compose:
+
+  services:
+    backend:
+      - Build: ./backend Dockerfile
+      - Port: 8001:8000
+      - Volumes: ./data:/app/data
+      - Env: BACKEND_CORS_ORIGINS, GENRE_MODEL_PATH
+    
+    frontend:
+      - Build: ./frontend Dockerfile
+      - Port: 5173:5173
+      - Env: VITE_API_BASE_URL
+      - Depends on: backend
+
+Environment Variables:
+
+  Backend:
+    BACKEND_CORS_ORIGINS=http://localhost:5173
+    GENRE_MODEL_PATH=/app/data/models/genre_classifier.joblib
+  
+  Frontend:
+    VITE_API_BASE_URL=http://localhost:8001
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
